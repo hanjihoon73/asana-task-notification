@@ -3,9 +3,9 @@ name: Asana 태스크 알림
 on:
   schedule:
     # 모든 시간은 UTC 기준 (KST = UTC + 9)
-    - cron: '0 0 * * *'   # KST 09:00
-    - cron: '0 5 * * *'   # KST 14:00
-    - cron: '0 9 * * *'   # KST 18:00
+    - cron: '30 22 * * *' # KST 07:30 (UTC 22:30, 전날)
+    - cron: '30 3 * * *'  # KST 12:30 (UTC 03:30)
+    - cron: '30 7 * * *'  # KST 16:30 (UTC 07:30)
   # 수동 테스트용 (GitHub Actions → Run workflow)
   workflow_dispatch:
 

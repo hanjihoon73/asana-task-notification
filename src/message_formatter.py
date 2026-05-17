@@ -22,22 +22,22 @@ def format_message(tasks: list) -> str:
     now = datetime.now(KST)
     hour = now.hour
 
-    # 시간대별 인사말
-    if hour < 12:
-        greeting = "🌅 오전 9시 체크"
-    elif hour < 17:
-        greeting = "☀️ 오후 2시 체크"
+    # 시간대별 인사말 (07:30, 12:30, 16:30)
+    if hour < 10:
+        greeting = "오전 9시 체크"
+    elif hour < 14:
+        greeting = "오후 2시 체크"
     else:
-        greeting = "🌆 오후 6시 체크"
+        greeting = "오후 6시 체크"
 
-    today_str = now.strftime("%Y년 %m월 %d일")
+    today_str = now.strftime("%Y-%m-%d")
 
     if not tasks:
         return (
             f"✅ {greeting}\n"
             f"📅 {today_str}\n\n"
-            f"오늘 마감인 미완료 태스크가 없습니다!\n"
-            f"수고하셨습니다 💪"
+            f"오늘 마감 및 지연된 미완료 태스크가 없습니다!\n"
+            f"수고하셨습니다."
         )
 
     total = len(tasks)
@@ -48,7 +48,7 @@ def format_message(tasks: list) -> str:
         f"📋 {greeting}",
         f"📅 {today_str}",
         f"",
-        f"오늘 마감 미완료 태스크 {total}개:",
+        f"오늘 마감 및 지연된 미완료 태스크 {total}개:",
         f"",
     ]
 
@@ -58,12 +58,16 @@ def format_message(tasks: list) -> str:
         lines.append(f"{idx}. {name}")
         if url:
             lines.append(f"   🔗 {url}")
+        
+        # 태스크 사이사이에 한 줄 띄우기 (가독성 향상)
+        if idx < len(display_tasks):
+            lines.append("")
 
     if remaining > 0:
         lines.append(f"")
         lines.append(f"... 외 {remaining}개 더 있습니다.")
 
     lines.append("")
-    lines.append("⚡ 지금 바로 처리해봐요!")
+    lines.append("지금 바로 처리해보세요!")
 
     return "\n".join(lines)

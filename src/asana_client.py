@@ -1,12 +1,6 @@
 """
 asana_client.py
-Asana Search API를 사용해 '나에게 할당된 오늘 마감 미완료 태스크'를 한 번에 가져옵니다.
-
-방식: Workspace Tasks Search API 사용
-  GET /workspaces/{workspace_gid}/tasks/search
-  - assignee.any=me       → 나에게 할당된 것만
-  - completed=false       → 미완료만
-  - due_on.on=오늘(KST)  → 오늘 마감만
+오늘 마감인 태스크 및 지연된(overdue) 미완료 태스크를 모두 가져옵니다.
 """
 
 import os
@@ -37,7 +31,6 @@ def _safe_request(method, url, **kwargs):
 
 
 def get_my_workspace_gid():
-    """내 계정의 첫 번째 워크스페이스 GID를 반환합니다."""
     print("[1단계] 워크스페이스 조회 중...")
     url = f"{BASE_URL}/workspaces"
     response = _safe_request("get", url, headers=get_headers(), timeout=30)
@@ -49,37 +42,72 @@ def get_my_workspace_gid():
     return gid
 
 
+def get_my_user_gid():
+    print("[2단계] 사용자 정보 조회 중...")
+    url = f"{BASE_URL}/users/me"
+    response = _safe_request("get", url, headers=get_headers(), timeout=30)
+    gid = response.json()["data"]["gid"]
+    print(f"  → 사용자 GID: {gid}")
+    return gid
+
+
+def get_user_task_list_gid(user_gid, workspace_gid):
+    print("[3단계] User Task List GID 조회 중...")
+    url = f"{BASE_URL}/users/{user_gid}/user_task_list"
+    params = {"workspace": workspace_gid}
+    response = _safe_request("get", url, headers=get_headers(), params=params, timeout=30)
+    gid = response.json()["data"]["gid"]
+    print(f"  → Task List GID: {gid}")
+    return gid
+
+
 def get_todays_incomplete_tasks():
     """
-    Search API로 오늘 마감이고 미완료이며 나에게 할당된 태스크를 가져옵니다.
-    API 레벨에서 3가지 조건을 모두 필터링하므로 매우 효율적입니다.
+    모든 미완료 태스크를 가져온 뒤, 마감일이 오늘이거나 이미 지난(지연된) 태스크만 필터링합니다.
 
     Returns:
-        list[dict]: 태스크 목록. 각 항목은 name, due_on, permalink_url 포함.
+        list[dict]: 태스크 목록
     """
     today_kst = datetime.now(KST).strftime("%Y-%m-%d")
     print(f"  → 오늘 날짜(KST): {today_kst}")
 
     workspace_gid = get_my_workspace_gid()
+    user_gid = get_my_user_gid()
+    task_list_gid = get_user_task_list_gid(user_gid, workspace_gid)
 
-    print("[2단계] 오늘 마감 미완료 태스크 검색 중...")
-    url = f"{BASE_URL}/workspaces/{workspace_gid}/tasks/search"
+    print("[4단계] 미완료 태스크 목록 조회 중 (페이지네이션)...")
+    url = f"{BASE_URL}/user_task_lists/{task_list_gid}/tasks"
+    
+    all_tasks = []
     params = {
-        "assignee.any": "me",       # 나에게 할당된 것만
-        "completed": "false",       # 미완료만
-        "due_on.on": today_kst,     # 오늘 마감만
+        "completed_since": "now",   # 미완료 태스크만
         "opt_fields": "name,due_on,permalink_url",
+        "limit": 100,
     }
 
-    response = _safe_request("get", url, headers=get_headers(), params=params, timeout=30)
-    tasks = response.json().get("data", [])
-    print(f"  → 오늘 마감 미완료 태스크 수: {len(tasks)}")
+    # 페이지네이션 순회 (미완료 태스크가 100개가 넘어도 누락 없도록 방지)
+    while True:
+        response = _safe_request("get", url, headers=get_headers(), params=params, timeout=30)
+        data = response.json()
+        all_tasks.extend(data.get("data", []))
 
-    # 파라미터가 무시되어 여러 날짜의 태스크가 넘어올 수 있으므로 Python에서 한 번 더 필터링합니다.
-    todays_tasks = [
-        t for t in tasks
-        if t.get("due_on") == today_kst
+        next_page = data.get("next_page")
+        if not next_page:
+            break
+        params["offset"] = next_page["offset"]
+
+    print(f"  → 전체 미완료 태스크 수: {len(all_tasks)}")
+
+    # 마감일이 오늘(today_kst)이거나 이미 지난 태스크들만 필터링
+    # due_on 값이 존재하고, 그 값이 오늘 날짜보다 작거나 같으면 마감일이 지났거나 오늘인 것
+    target_tasks = [
+        t for t in all_tasks
+        if t.get("due_on") and t.get("due_on") <= today_kst
     ]
-    print(f"  → (필터링 후) 진짜 오늘 마감 미완료 태스크 수: {len(todays_tasks)}")
+    
+    # 마감일 순서대로 정렬 (오래된 것부터)
+    target_tasks.sort(key=lambda x: x["due_on"])
+    
+    print(f"  → 대상(오늘+지연) 태스크 수: {len(target_tasks)}")
 
-    return todays_tasks
+    return target_tasks
